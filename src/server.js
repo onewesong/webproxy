@@ -64,6 +64,11 @@ app.get('/', (req, res) => {
 </html>`);
 });
 
+// Health check for container orchestrators
+app.get('/healthz', (req, res) => {
+  res.type('text/plain').send('ok');
+});
+
 function sanitizeHeadersForClient(originalHeaders) {
   const headers = {};
   for (const [key, value] of originalHeaders.entries()) {
