@@ -1,8 +1,11 @@
 # Production image
 FROM node:20-alpine AS app
 
+ARG PUBLIC_BASE_URL
+
 ENV NODE_ENV=production \
-    PORT=3000
+    PORT=3000 \
+    PUBLIC_BASE_URL=${PUBLIC_BASE_URL}
 
 WORKDIR /app
 
@@ -12,7 +15,6 @@ RUN npm ci --omit=dev
 
 # Copy source
 COPY src ./src
-COPY README.md ./README.md
 
 # Run as non-root user
 USER node

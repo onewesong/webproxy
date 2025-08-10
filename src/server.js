@@ -6,6 +6,10 @@ const { URL } = require('url');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL || process.env.APP_BASE_URL || process.env.APP_DOMAIN || process.env.DOMAIN || '';
+
+// Respect reverse proxy headers like X-Forwarded-Proto / X-Forwarded-Host
+app.set('trust proxy', true);
 
 app.use(morgan('dev'));
 // Capture raw body for forwarding; we'll parse target URL ourselves
@@ -90,6 +94,26 @@ function isHtml(contentType) {
 
 function absolutizeUrl(baseUrl, relative) {
   try { return new URL(relative, baseUrl).toString(); } catch { return relative; }
+}
+
+function getSelfOrigin(req) {
+  const envOriginRaw = (PUBLIC_BASE_URL || '').trim();
+  if (envOriginRaw) {
+    try {
+      const parsed = new URL(envOriginRaw);
+      // Normalize to protocol + host (drop path/query if any)
+      return `${parsed.protocol}//${parsed.host}`.replace(/\/+$/, '');
+    } catch {
+      // Fallback: trust the provided string and trim trailing slash
+      return envOriginRaw.replace(/\/+$/, '');
+    }
+  }
+
+  const forwardedProto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = forwardedProto || req.protocol;
+  const forwardedHost = (req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+  const host = forwardedHost || req.get('host');
+  return `${proto}://${host}`;
 }
 
 function rewriteHtml(html, baseTargetUrl, selfOrigin) {
@@ -191,7 +215,7 @@ app.all('/go', async (req, res) => {
 
     if (isHtml(contentType)) {
       const text = await upstream.text();
-      const selfOrigin = `${req.protocol}://${req.get('host')}`;
+      const selfOrigin = getSelfOrigin(req);
       const rewritten = rewriteHtml(text, targetUrl, selfOrigin);
       res.set(headers);
       return res.status(upstream.status).type('html').send(rewritten);
@@ -208,5 +232,9 @@ app.all('/go', async (req, res) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Web proxy running on http://localhost:${PORT}`);
+  const localUrl = `http://localhost:${PORT}`;
+  if (PUBLIC_BASE_URL) {
+    console.log(`Web proxy (behind proxy) public base: ${PUBLIC_BASE_URL}`);
+  }
+  console.log(`Web proxy running on ${localUrl}`);
 });
